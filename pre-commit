@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Проверяем, включен ли хук через git config (по умолчанию true, если задано false — пропускаем)
+# Check if the hook is enabled via git config (defaults to true; set false to skip)
 ENABLED=$(git config --bool hooks.gitleaks || echo "true")
 if [ "$ENABLED" != "true" ]; then
   echo "gitleaks pre-commit hook is disabled via git config (hooks.gitleaks=false)."
   exit 0
 fi
 
-# Функция автоматической установки gitleaks под ОС
+# Auto-install gitleaks depending on OS and architecture
 install_gitleaks() {
   OS="$(uname -s)"
   ARCH="$(uname -m)"
@@ -50,9 +50,16 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   install_gitleaks
 fi
 
-# Запускаем проверку только staged-изменений
+# Scan staged changes only (use local .gitleaks.toml or the one in git hooks dir if present)
 echo "Running gitleaks pre-commit scan..."
-if ! CONFIG_FLAG=""; [ -f ".gitleaks.toml" ] gitleaks protect --staged --verbose --redactgitleaks protect --staged --verbose --redact CONFIG_FLAG="--config .gitleaks.toml"; [ -f "$(git rev-parse --git-path hooks)/.gitleaks.toml" ] gitleaks protect --staged --verbose --redactgitleaks protect --staged --verbose --redact [ -z "$CONFIG_FLAG" ] gitleaks protect --staged --verbose --redactgitleaks protect --staged --verbose --redact CONFIG_FLAG="--config $(git rev-parse --git-path hooks)/.gitleaks.toml"; gitleaks protect --staged $CONFIG_FLAG --verbose --redact; then
+CONFIG_FLAG=""
+if [ -f ".gitleaks.toml" ]; then
+  CONFIG_FLAG="--config .gitleaks.toml"
+elif [ -f "$(git rev-parse --git-path hooks)/.gitleaks.toml" ]; then
+  CONFIG_FLAG="--config $(git rev-parse --git-path hooks)/.gitleaks.toml"
+fi
+
+if ! gitleaks protect --staged $CONFIG_FLAG --verbose --redact; then
   echo ""
   echo "❌ Commit rejected: gitleaks detected potential secrets in your staged changes!"
   echo "Remove the secrets or (only if it is a false positive) disable temporarily with:"
