@@ -52,7 +52,7 @@ fi
 
 # Запускаем проверку только staged-изменений
 echo "Running gitleaks pre-commit scan..."
-if ! gitleaks protect --staged --verbose --redact; then
+if ! CONFIG_FLAG=""; [ -f ".gitleaks.toml" ] gitleaks protect --staged --verbose --redactgitleaks protect --staged --verbose --redact CONFIG_FLAG="--config .gitleaks.toml"; [ -f "$(git rev-parse --git-path hooks)/.gitleaks.toml" ] gitleaks protect --staged --verbose --redactgitleaks protect --staged --verbose --redact [ -z "$CONFIG_FLAG" ] gitleaks protect --staged --verbose --redactgitleaks protect --staged --verbose --redact CONFIG_FLAG="--config $(git rev-parse --git-path hooks)/.gitleaks.toml"; gitleaks protect --staged $CONFIG_FLAG --verbose --redact; then
   echo ""
   echo "❌ Commit rejected: gitleaks detected potential secrets in your staged changes!"
   echo "Remove the secrets or (only if it is a false positive) disable temporarily with:"
