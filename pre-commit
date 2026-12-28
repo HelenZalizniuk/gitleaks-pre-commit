@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Проверяем, включен ли хук через git config (по умолчанию true, если задано false — пропускаем)
+ENABLED=$(git config --bool hooks.gitleaks || echo "true")
+if [ "$ENABLED" != "true" ]; then
+  echo "gitleaks pre-commit hook is disabled via git config (hooks.gitleaks=false)."
+  exit 0
+fi
+
+# Функция автоматической установки gitleaks под ОС
+install_gitleaks() {
+  OS="$(uname -s)"
+  ARCH="$(uname -m)"
+  VERSION="8.24.2"
+
+  echo "gitleaks not found. Installing v${VERSION} for ${OS}/${ARCH}..."
+
+  if [ "$OS" = "Darwin" ]; then
+    if command -v brew >/dev/null 2>&1; then
+      brew install gitleaks
+      return
+    fi
+    PLATFORM="darwin"
+  elif [ "$OS" = "Linux" ]; then
+    PLATFORM="linux"
+  else
+    echo "Unsupported OS: $OS. Please install gitleaks manually."
+    exit 1
+  fi
+
+  case "$ARCH" in
+    x86_64|amd64) ARCH="x64" ;;
+    arm64|aarch64) ARCH="arm64" ;;
+    *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
+  esac
+
+  TMP_DIR=$(mktemp -d)
+  TARBALL="gitleaks_${VERSION}_${PLATFORM}_${ARCH}.tar.gz"
+  curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${TARBALL}" -o "${TMP_DIR}/${TARBALL}"
+  tar -xzf "${TMP_DIR}/${TARBALL}" -C "${TMP_DIR}"
+  mkdir -p "$HOME/.local/bin"
+  mv "${TMP_DIR}/gitleaks" "$HOME/.local/bin/gitleaks"
+  chmod +x "$HOME/.local/bin/gitleaks"
+  rm -rf "$TMP_DIR"
+  export PATH="$HOME/.local/bin:$PATH"
+}
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  install_gitleaks
+fi
+
+# Запускаем проверку только staged-изменений
+echo "Running gitleaks pre-commit scan..."
+if ! gitleaks protect --staged --verbose --redact; then
+  echo ""
+  echo "❌ Commit rejected: gitleaks detected potential secrets in your staged changes!"
+  echo "Remove the secrets or (only if it is a false positive) disable temporarily with:"
+  echo "  git config hooks.gitleaks false"
+  exit 1
+fi
+
+echo "✅ No secrets detected."
